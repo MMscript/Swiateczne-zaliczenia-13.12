@@ -24,6 +24,12 @@ W repozytorium znajduje się plik [`kontrahenci.csv`](kontrahenci.csv) z przykł
   ```bash
   /Library/Developer/CommandLineTools/usr/bin/python3 batch_export.py
   ```
+- Skrypt [`send_emails.py`](send_emails.py) realizuje **fizyczną wysyłkę maili przez SMTP** (`smtplib`) na podstawie `kontrahenci.csv` (z pominięciem fikcyjnych domen `.example.pl`, ze wsparciem dla `--dry-run` oraz `--id`):
+  ```bash
+  cp .env.example .env   # wpisz SMTP_USER i SMTP_PASS (np. hasło aplikacji Gmail)
+  python3 send_emails.py --dry-run
+  python3 send_emails.py --id 1
+  ```
 
 ---
 
