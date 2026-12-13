@@ -1,4 +1,4 @@
-"""Eksporter dla GitHub Pages (index.html) oraz paczek do wysyłki mailem (HTML + GIF + EML)."""
+"""Eksporter dla GitHub Pages (index.html + CSV) oraz paczek do wysyłki mailem (.gif + .eml)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import pygame
 from PIL import Image
 
 from config import APP_DIR, EXPORTS_DIR, HEIGHT, WIDTH
+from csv_manager import load_contacts
 
 
 def _slugify(text: str) -> str:
@@ -21,7 +22,7 @@ def _slugify(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. SAMOWYSTARCZALNA INTERAKTYWNA STRONA GITHUB PAGES (index.html)
+# 1. SAMOWYSTARCZALNA STRONA GITHUB PAGES Z EDYTOWALNĄ TABELĄ CSV (index.html)
 # ---------------------------------------------------------------------------
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -48,19 +49,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       display: flex; justify-content: space-between; align-items: center;
       pointer-events: none; z-index: 10; gap: 10px;
     }
-    .topbar-left, .topbar-right { display: flex; gap: 10px; align-items: center; }
+    .topbar-left, .topbar-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .pill {
       pointer-events: auto;
-      background: rgba(16, 30, 58, 0.80);
+      background: rgba(16, 30, 58, 0.84);
       border: 1px solid rgba(244, 203, 108, 0.45);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       color: #f0f6ff; border-radius: 999px;
-      padding: 8px 16px; font-size: 13px; font-weight: 600;
+      padding: 8px 15px; font-size: 13px; font-weight: 600;
       cursor: pointer; transition: transform .15s, border-color .2s, background .2s;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
     }
     .pill:hover { transform: translateY(-1px); border-color: #ffe8a3; }
     .pill.cyan { border-color: rgba(72, 218, 198, 0.65); color: #bdf7ee; }
+    .pill.red { border-color: rgba(196, 44, 62, 0.75); color: #ffb8c0; padding: 5px 10px; font-size: 12px; }
+    .pill.sm { padding: 5px 10px; font-size: 12px; }
     .pill.gold {
       background: linear-gradient(135deg, #f4cb6c, #ffe8a3);
       color: #1e2638; border-color: #ffe8a3;
@@ -72,45 +76,72 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .bottombar.visible { display: flex; }
 
-    /* Modal personalizacji i generatora linku do wysłania mailem */
+    /* Modal Bazy CSV + Personalizacji */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(4, 8, 20, 0.78);
+      position: fixed; inset: 0; background: rgba(4, 8, 20, 0.82);
       backdrop-filter: blur(6px);
       display: none; align-items: center; justify-content: center; z-index: 30;
       padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
-      width: 100%; max-width: 560px; background: #101e3a;
-      border: 2px solid #f4cb6c; border-radius: 20px; padding: 24px;
-      box-shadow: 0 24px 70px rgba(0,0,0,0.65);
+      width: 100%; max-width: 1040px; max-height: 90vh;
+      display: flex; flex-direction: column;
+      background: #101e3a; border: 2px solid #f4cb6c; border-radius: 20px; padding: 22px;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.7);
+      user-select: text; -webkit-user-select: text;
     }
-    .modal h2 {
-      font-family: Georgia, serif; color: #ffe8a3; font-size: 22px; margin-bottom: 6px;
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px;
     }
-    .modal p.sub { color: #b0c1de; font-size: 13px; margin-bottom: 16px; }
-    .field { margin-bottom: 12px; }
-    .field label {
-      display: block; font-size: 12px; font-weight: 700; color: #ffe8a3; margin-bottom: 5px;
+    .modal h2 { font-family: Georgia, serif; color: #ffe8a3; font-size: 22px; margin-bottom: 4px; }
+    .modal p.sub { color: #b0c1de; font-size: 13px; }
+    .sender-bar {
+      display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;
+      background: #0a142a; padding: 10px 14px; border-radius: 12px;
+      border: 1px solid rgba(118, 152, 214, 0.35);
     }
-    .field input {
-      width: 100%; padding: 9px 12px; border-radius: 8px;
-      background: #0a142a; border: 1px solid rgba(118, 152, 214, 0.5);
-      color: #f0f6ff; font-size: 14px; outline: none;
+    .sender-bar label { font-size: 12px; font-weight: 700; color: #ffe8a3; }
+    .sender-bar input {
+      flex: 1; min-width: 220px; padding: 7px 10px; border-radius: 8px;
+      background: #101e3a; border: 1px solid rgba(118, 152, 214, 0.45);
+      color: #f0f6ff; font-size: 13px; outline: none;
     }
-    .field input:focus { border-color: #f4cb6c; }
+    .table-wrap {
+      overflow: auto; flex: 1; border: 1px solid rgba(118, 152, 214, 0.35);
+      border-radius: 12px; background: #0a142a;
+    }
+    table.csv-table {
+      width: 100%; border-collapse: collapse; font-size: 12px; min-width: 880px;
+    }
+    table.csv-table th {
+      position: sticky; top: 0; background: #16294f; color: #ffe8a3;
+      text-align: left; padding: 9px 8px; border-bottom: 1px solid rgba(244, 203, 108, 0.35);
+      font-weight: 700; z-index: 2;
+    }
+    table.csv-table td {
+      padding: 6px; border-bottom: 1px solid rgba(118, 152, 214, 0.16); vertical-align: middle;
+    }
+    table.csv-table tr.selected { background: rgba(46, 174, 128, 0.18); }
+    table.csv-table td input {
+      width: 100%; padding: 6px 8px; border-radius: 6px;
+      background: rgba(16, 30, 58, 0.9); border: 1px solid rgba(118, 152, 214, 0.3);
+      color: #f0f6ff; font-size: 12px; outline: none;
+    }
+    table.csv-table td input:focus { border-color: #f4cb6c; background: #14264a; }
     .link-box {
-      margin-top: 10px; padding: 10px; border-radius: 8px;
+      margin-top: 10px; padding: 9px 12px; border-radius: 8px;
       background: #081124; border: 1px dashed rgba(72, 218, 198, 0.55);
-      font-size: 12px; color: #48dac6; word-break: break-all; display: none;
+      font-size: 12px; color: #48dac6; word-break: break-all;
     }
-    .link-box.show { display: block; }
     .modal-actions {
-      display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap;
+      display: flex; gap: 8px; justify-content: space-between; align-items: center;
+      margin-top: 14px; flex-wrap: wrap;
     }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
     .toast {
       position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
-      background: rgba(18, 72, 54, 0.94); border: 1px solid #2eae80;
+      background: rgba(18, 72, 54, 0.95); border: 1px solid #2eae80;
       color: #f0f6ff; padding: 10px 18px; border-radius: 999px;
       font-size: 13px; font-weight: 600; z-index: 40; display: none;
     }
@@ -123,7 +154,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   <div class="topbar">
     <div class="topbar-left">
-      <button id="btnPersonalize" class="pill cyan">Personalizuj i kopiuj link</button>
+      <button id="btnPersonalize" class="pill cyan">Baza CSV i Personalizacja</button>
       <button id="btnSkip" class="pill" style="display:none">Przejdź do finału &gt;&gt;</button>
     </div>
     <div class="topbar-right">
@@ -135,35 +166,59 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <button id="btnFw" class="pill">Wystrzel fajerwerk</button>
     <button id="btnPng" class="pill gold">Pobierz pamiątkę (PNG)</button>
     <button id="btnCopyLink" class="pill cyan">Kopiuj link dla kontrahenta</button>
+    <a id="btnMailto" class="pill" href="#">Wyślij mailem</a>
     <button id="btnReplay" class="pill">Zagraj ponownie</button>
   </div>
 
-  <div id="toast" class="toast">Skopiowano spersonalizowany link do schowka!</div>
+  <div id="toast" class="toast">Gotowe!</div>
 
   <div id="modalBackdrop" class="modal-backdrop">
     <div class="modal">
-      <h2>Personalizuj kartkę dla kontrahenta</h2>
-      <p class="sub">Wpisz dane partnera — wygenerujesz gotowy link do wysłania mailem.</p>
-      <div class="field">
-        <label>Dla kogo (np. Panie Marku / Pani Anno)</label>
-        <input id="inRec" type="text" maxlength="60" />
+      <div class="modal-head">
+        <div>
+          <h2>Edytowalna Baza Kontrahentów (kontrahenci.csv)</h2>
+          <p class="sub">Edytuj dowolną komórkę w tabeli — kartka i personalizowany link aktualizują się natychmiast.</p>
+        </div>
+        <button id="btnCloseModal" class="pill sm">Zamknij</button>
       </div>
-      <div class="field">
-        <label>Nazwa firmy kontrahenta</label>
-        <input id="inComp" type="text" maxlength="80" />
-      </div>
-      <div class="field">
-        <label>Nadawca (Twoje imię / nazwa firmy)</label>
+
+      <div class="sender-bar">
+        <label for="inSend">Nadawca (Twoja firma / podpis):</label>
         <input id="inSend" type="text" maxlength="80" />
+        <button id="btnAddRow" class="pill sm cyan">+ Dodaj wiersz</button>
+        <label class="pill sm" style="cursor:pointer;">
+          Wczytaj .csv
+          <input id="inCsvFile" type="file" accept=".csv,text/csv" style="display:none" />
+        </label>
+        <button id="btnDownloadCsv" class="pill sm">Pobierz kontrahenci.csv</button>
       </div>
-      <div class="field">
-        <label>Nagłówek życzeń</label>
-        <input id="inTitle" type="text" maxlength="80" />
+
+      <div class="table-wrap">
+        <table class="csv-table">
+          <thead>
+            <tr>
+              <th style="width:36px">#</th>
+              <th style="width:205px">E-mail</th>
+              <th style="width:125px">Zwrot / Imię</th>
+              <th style="width:185px">Firma / Uczelnia</th>
+              <th style="width:190px">Nagłówek życzeń</th>
+              <th style="width:185px">Życzenia (linia 1)</th>
+              <th style="width:185px">Życzenia (linia 2)</th>
+              <th style="width:125px">Akcje</th>
+            </tr>
+          </thead>
+          <tbody id="csvTbody"></tbody>
+        </table>
       </div>
+
       <div id="linkPreview" class="link-box"></div>
+
       <div class="modal-actions">
-        <button id="btnCloseModal" class="pill">Zamknij</button>
-        <button id="btnApplyCopy" class="pill gold">Zastosuj i kopiuj link</button>
+        <span style="font-size:12px;color:#b0c1de;">Wskazówka: wyeksportowany plik <code>kontrahenci.csv</code> możesz podmienić w repozytorium GitHub.</span>
+        <div class="btn-group">
+          <a id="btnModalMailto" class="pill" href="#">Otwórz w poczcie (mailto:)</a>
+          <button id="btnApplyCopy" class="pill gold">Kopiuj spersonalizowany link</button>
+        </div>
       </div>
     </div>
   </div>
@@ -171,15 +226,103 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <script>
 const BASE_CFG = __CONFIG_JSON__;
+const FALLBACK_CONTACTS = __CONTACTS_JSON__;
 const CFG = JSON.parse(JSON.stringify(BASE_CFG));
 
-// Odczyt personalizacji z parametrów linku (?dla=...&firma=...&od=...&tytul=...&view=1)
+let contacts = JSON.parse(JSON.stringify(FALLBACK_CONTACTS));
+let selectedIdx = 0;
+
+// --- Parser i eksporter CSV (obsługa cudzysłowów i polskich znaków UTF-8) ---
+function parseCSV(text) {
+  const rows = [];
+  let row = [], cell = "", inQuotes = false;
+  const clean = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i], next = clean[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') { cell += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else cell += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ",") { row.push(cell.trim()); cell = ""; }
+      else if (ch === "\r" && next === "\n") { row.push(cell.trim()); rows.push(row); row = []; cell = ""; i++; }
+      else if (ch === "\n" || ch === "\r") { row.push(cell.trim()); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) { row.push(cell.trim()); rows.push(row); }
+  if (rows.length < 2) return [];
+  const headers = rows[0];
+  return rows.slice(1).filter(r => r.some(v => v !== "")).map((r, idx) => {
+    const obj = {};
+    headers.forEach((h, hi) => obj[h] = r[hi] || "");
+    if (!obj.id) obj.id = String(idx + 1);
+    return obj;
+  });
+}
+
+function toCSV(list) {
+  const fields = ["id","email","imie_zwrot","firma","naglowek","zyczenia_1","zyczenia_2"];
+  const esc = v => {
+    const s = String(v ?? "");
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return [fields.join(","), ...list.map((r, i) => {
+    const copy = { ...r, id: r.id || String(i + 1) };
+    return fields.map(f => esc(copy[f])).join(",");
+  })].join("\n") + "\n";
+}
+
+function applyContact(c) {
+  if (!c) return;
+  CFG.recipient_email = c.email || "";
+  CFG.recipient_name = c.imie_zwrot || "Szanowny Partnerze";
+  CFG.recipient_company = c.firma || "Firma Partnerska";
+  CFG.greeting_title = c.naglowek || BASE_CFG.greeting_title;
+  const lines = Array.isArray(BASE_CFG.greeting_lines) ? [...BASE_CFG.greeting_lines] : ["", ""];
+  if (c.zyczenia_1) lines[0] = c.zyczenia_1;
+  if (c.zyczenia_2) lines[1] = c.zyczenia_2;
+  CFG.greeting_lines = lines;
+}
+
 const params = new URLSearchParams(window.location.search);
-if (params.get("dla")) CFG.recipient_name = params.get("dla");
-if (params.get("firma")) CFG.recipient_company = params.get("firma");
-if (params.get("od")) CFG.sender_name = params.get("od");
-if (params.get("tytul")) CFG.greeting_title = params.get("tytul");
 const isGuestView = params.get("view") === "1";
+
+function applyUrlOverrides() {
+  const pid = params.get("id");
+  const pemail = params.get("email");
+  if (pid) {
+    const found = contacts.findIndex(c => String(c.id) === String(pid));
+    if (found >= 0) { selectedIdx = found; applyContact(contacts[found]); }
+  } else if (pemail) {
+    const found = contacts.findIndex(c => (c.email || "").toLowerCase() === pemail.toLowerCase());
+    if (found >= 0) { selectedIdx = found; applyContact(contacts[found]); }
+  } else if (contacts.length > 0) {
+    applyContact(contacts[0]);
+  }
+  if (params.get("dla")) CFG.recipient_name = params.get("dla");
+  if (params.get("firma")) CFG.recipient_company = params.get("firma");
+  if (params.get("od")) CFG.sender_name = params.get("od");
+  if (params.get("tytul")) CFG.greeting_title = params.get("tytul");
+  if (params.get("z1")) CFG.greeting_lines[0] = params.get("z1");
+  if (params.get("z2")) CFG.greeting_lines[1] = params.get("z2");
+}
+applyUrlOverrides();
+
+// Dynamiczne wczytanie świeżego kontrahenci.csv z repozytorium (na GitHub Pages)
+fetch("./kontrahenci.csv", { cache: "no-store" })
+  .then(r => r.ok ? r.text() : Promise.reject())
+  .then(txt => {
+    const parsed = parseCSV(txt);
+    if (parsed.length > 0) {
+      contacts = parsed;
+      applyUrlOverrides();
+      if (modalBackdrop.classList.contains("open")) renderCsvTable();
+      updateMailtoLinks();
+    }
+  })
+  .catch(() => { /* lokalnie przy file:// używa FALLBACK_CONTACTS */ });
 
 const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
@@ -189,15 +332,20 @@ const btnMute = document.getElementById("btnMute");
 const btnFw = document.getElementById("btnFw");
 const btnPng = document.getElementById("btnPng");
 const btnCopyLink = document.getElementById("btnCopyLink");
+const btnMailto = document.getElementById("btnMailto");
+const btnModalMailto = document.getElementById("btnModalMailto");
 const btnReplay = document.getElementById("btnReplay");
 const finaleControls = document.getElementById("finaleControls");
 const modalBackdrop = document.getElementById("modalBackdrop");
+const csvTbody = document.getElementById("csvTbody");
+const inSend = document.getElementById("inSend");
 const linkPreview = document.getElementById("linkPreview");
 const toastEl = document.getElementById("toast");
 
 if (isGuestView) {
   btnPersonalize.style.display = "none";
   btnCopyLink.style.display = "none";
+  btnMailto.style.display = "none";
 }
 
 let W = 1200, H = 780, DPR = 1;
@@ -223,49 +371,166 @@ function buildShareUrl() {
   url.searchParams.set("firma", CFG.recipient_company);
   url.searchParams.set("od", CFG.sender_name);
   url.searchParams.set("tytul", CFG.greeting_title);
+  if (CFG.greeting_lines[0]) url.searchParams.set("z1", CFG.greeting_lines[0]);
+  if (CFG.greeting_lines[1]) url.searchParams.set("z2", CFG.greeting_lines[1]);
   url.searchParams.set("view", "1");
   return url.toString();
 }
 
+function buildMailtoHref() {
+  const to = encodeURIComponent(CFG.recipient_email || "");
+  const subj = encodeURIComponent(`Wesołych Świąt! Interaktywna Karta dla ${CFG.recipient_company}`);
+  const shareUrl = buildShareUrl();
+  const body = encodeURIComponent(
+    `${CFG.recipient_name},\n\n` +
+    `${CFG.greeting_title}\n` +
+    `${(CFG.greeting_lines || []).slice(0, 2).join(" ")}\n\n` +
+    `Przygotowaliśmy specjalną, interaktywną kartę świąteczną (z mini-grą i muzyką) pod tym linkiem:\n${shareUrl}\n\n` +
+    `Serdecznie pozdrawiamy,\n${CFG.sender_name}`
+  );
+  return `mailto:${to}?subject=${subj}&body=${body}`;
+}
+
+function updateMailtoLinks() {
+  const link = buildShareUrl();
+  linkPreview.textContent = `Gotowy link dla ${CFG.recipient_email || CFG.recipient_company}: ${link}`;
+  const href = buildMailtoHref();
+  btnMailto.href = href;
+  btnModalMailto.href = href;
+}
+
 function copyShareLink() {
   const link = buildShareUrl();
-  linkPreview.textContent = link;
-  linkPreview.classList.add("show");
+  updateMailtoLinks();
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(link).then(() => {
-      showToast("Skopiowano link dla kontrahenta! Wklej go do maila.");
-    }).catch(() => {
-      showToast("Gotowy link wyświetlono poniżej.");
-    });
+      showToast(`Skopiowano link dla: ${CFG.recipient_name}`);
+    }).catch(() => showToast("Link gotowy poniżej."));
   } else {
-    showToast("Gotowy link wyświetlono poniżej.");
+    showToast("Link gotowy poniżej.");
   }
 }
 
-// Modal personalizacji
-const inRec = document.getElementById("inRec");
-const inComp = document.getElementById("inComp");
-const inSend = document.getElementById("inSend");
-const inTitle = document.getElementById("inTitle");
+function renderCsvTable() {
+  inSend.value = CFG.sender_name || "";
+  csvTbody.innerHTML = "";
+  const cols = ["email", "imie_zwrot", "firma", "naglowek", "zyczenia_1", "zyczenia_2"];
+  contacts.forEach((c, idx) => {
+    const tr = document.createElement("tr");
+    if (idx === selectedIdx) tr.className = "selected";
+
+    const tdNum = document.createElement("td");
+    tdNum.textContent = c.id || String(idx + 1);
+    tdNum.style.color = "#ffe8a3"; tdNum.style.fontWeight = "700"; tdNum.style.textAlign = "center";
+    tr.appendChild(tdNum);
+
+    cols.forEach(col => {
+      const td = document.createElement("td");
+      const inp = document.createElement("input");
+      inp.type = "text"; inp.value = c[col] || "";
+      inp.addEventListener("input", () => {
+        c[col] = inp.value;
+        if (idx === selectedIdx) {
+          applyContact(c);
+          updateMailtoLinks();
+        }
+      });
+      inp.addEventListener("focus", () => {
+        if (selectedIdx !== idx) {
+          selectedIdx = idx;
+          applyContact(c);
+          updateMailtoLinks();
+          [...csvTbody.children].forEach((r, ri) => r.classList.toggle("selected", ri === selectedIdx));
+        }
+      });
+      td.appendChild(inp);
+      tr.appendChild(td);
+    });
+
+    const tdAct = document.createElement("td");
+    tdAct.style.display = "flex"; tdAct.style.gap = "5px";
+    const bSel = document.createElement("button");
+    bSel.className = "pill sm cyan"; bSel.textContent = idx === selectedIdx ? "Aktywny" : "Wybierz";
+    bSel.onclick = () => {
+      selectedIdx = idx;
+      applyContact(c);
+      renderCsvTable();
+      updateMailtoLinks();
+      showToast(`Wybrano: ${c.imie_zwrot || c.email}`);
+    };
+    const bDel = document.createElement("button");
+    bDel.className = "pill red"; bDel.textContent = "Usuń";
+    bDel.onclick = () => {
+      if (contacts.length <= 1) { showToast("Musi pozostać co najmniej jeden wiersz."); return; }
+      contacts.splice(idx, 1);
+      selectedIdx = Math.min(selectedIdx, contacts.length - 1);
+      applyContact(contacts[selectedIdx]);
+      renderCsvTable();
+      updateMailtoLinks();
+    };
+    tdAct.appendChild(bSel); tdAct.appendChild(bDel);
+    tr.appendChild(tdAct);
+    csvTbody.appendChild(tr);
+  });
+  updateMailtoLinks();
+}
+
+inSend.addEventListener("input", () => {
+  CFG.sender_name = inSend.value.trim() || "Twój Zespół";
+  updateMailtoLinks();
+});
 
 btnPersonalize.onclick = () => {
-  inRec.value = CFG.recipient_name || "";
-  inComp.value = CFG.recipient_company || "";
-  inSend.value = CFG.sender_name || "";
-  inTitle.value = CFG.greeting_title || "";
-  linkPreview.textContent = buildShareUrl();
-  linkPreview.classList.add("show");
+  renderCsvTable();
   modalBackdrop.classList.add("open");
 };
 document.getElementById("btnCloseModal").onclick = () => modalBackdrop.classList.remove("open");
-document.getElementById("btnApplyCopy").onclick = () => {
-  CFG.recipient_name = inRec.value.trim() || "Szanowny Partnerze";
-  CFG.recipient_company = inComp.value.trim() || "Firma Partnerska";
-  CFG.sender_name = inSend.value.trim() || "Twój Zespół";
-  CFG.greeting_title = inTitle.value.trim() || "Wesołych Świąt!";
-  copyShareLink();
-};
+document.getElementById("btnApplyCopy").onclick = copyShareLink;
 btnCopyLink.onclick = copyShareLink;
+
+document.getElementById("btnAddRow").onclick = () => {
+  const nextId = String(contacts.length + 1);
+  contacts.push({
+    id: nextId,
+    email: "nowy.kontrahent@firma.pl",
+    imie_zwrot: "Szanowny Partnerze",
+    firma: "Nowa Firma Sp. z o.o.",
+    naglowek: "Wesołych Świąt i Szczęśliwego Nowego Roku!",
+    zyczenia_1: "Dziękujemy za dotychczasową współpracę,",
+    zyczenia_2: "życząc dalszych sukcesów w nadchodzącym roku!",
+  });
+  selectedIdx = contacts.length - 1;
+  applyContact(contacts[selectedIdx]);
+  renderCsvTable();
+};
+
+document.getElementById("btnDownloadCsv").onclick = () => {
+  const blob = new Blob([toCSV(contacts)], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "kontrahenci.csv";
+  a.click();
+  showToast("Pobrano zaktualizowany plik kontrahenci.csv");
+};
+
+document.getElementById("inCsvFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const parsed = parseCSV(String(ev.target.result || ""));
+    if (parsed.length > 0) {
+      contacts = parsed;
+      selectedIdx = 0;
+      applyContact(contacts[0]);
+      renderCsvTable();
+      showToast(`Wczytano ${parsed.length} rekordów z pliku CSV`);
+    }
+  };
+  reader.readAsText(file, "UTF-8");
+});
+
+updateMailtoLinks();
 
 // --- Web Audio API: synteza kolędy i ambientu ---
 let actx = null, muted = false, ambientStarted = false;
@@ -390,11 +655,12 @@ function resetGame() {
 function enterScene(s) {
   scene = s;
   btnSkip.style.display = s === "GAME" ? "inline-block" : "none";
-  if (!isGuestView) btnPersonalize.style.display = s === "ENVELOPE" ? "inline-block" : "none";
+  if (!isGuestView) btnPersonalize.style.display = s === "ENVELOPE" || s === "FINALE" ? "inline-block" : "none";
   finaleControls.classList.toggle("visible", s === "FINALE");
   if (s === "GAME") resetGame();
   if (s === "FINALE") {
     typeChars = 0; fwTimer = 0.5;
+    updateMailtoLinks();
     launchFirework(W * 0.25, H * 0.22);
     launchFirework(W * 0.55, H * 0.18);
     launchFirework(W * 0.82, H * 0.24);
@@ -854,9 +1120,14 @@ requestAnimationFrame(loop);
 
 
 def build_interactive_html(cfg: Dict[str, Any]) -> str:
-    """Generuje samowystarczalną, interaktywną stronę HTML5 na podstawie config.json."""
-    safe_json = json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")
-    return HTML_TEMPLATE.replace("__CONFIG_JSON__", safe_json)
+    """Generuje stronę HTML5 wraz z osadzonymi rekordami kontrahenci.csv."""
+    safe_cfg = json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")
+    contacts = load_contacts()
+    safe_contacts = json.dumps(contacts, ensure_ascii=False).replace("</", "<\\/")
+    return (
+        HTML_TEMPLATE.replace("__CONFIG_JSON__", safe_cfg)
+        .replace("__CONTACTS_JSON__", safe_contacts)
+    )
 
 
 def sync_github_pages_index(cfg: Dict[str, Any]) -> Path:
@@ -897,31 +1168,25 @@ def export_animated_gif(
     return out_path
 
 
-def export_email_package(
+def build_eml_message(
     cfg: Dict[str, Any],
-    render_frame_fn: Callable[[float, pygame.Surface], None],
-) -> Tuple[Path, Path, Path]:
-    """
-    Aktualizuje index.html dla GitHub Pages i tworzy paczkę w eksporty/:
-      1. index.html                      (gotowe pod GitHub Pages)
-      2. animacja_<firma>.gif            (ruchomy podgląd do wklejenia w maila)
-      3. wiadomosc_<firma>.eml           (gotowy szkic maila z GIF-em i załącznikiem HTML)
-    """
-    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    slug = _slugify(cfg.get("recipient_company", "kontrahent"))
-
-    index_path = sync_github_pages_index(cfg)
-    gif_path = EXPORTS_DIR / f"animacja_{slug}.gif"
-    eml_path = EXPORTS_DIR / f"wiadomosc_{slug}.eml"
-
-    export_animated_gif(render_frame_fn, gif_path)
-
+    index_path: Path,
+    gif_path: Path | None = None,
+    to_email: str = "",
+    pages_base_url: str = "https://mmscript.github.io/Swiateczne-zaliczenia-13.12/",
+    contact_id: str = "",
+) -> EmailMessage:
+    """Buduje wiadomość .eml z zaadresowanym polem To, linkiem GitHub Pages i załącznikiem."""
     msg = EmailMessage()
+    if to_email:
+        msg["To"] = to_email
     msg["Subject"] = (
         f"Wesołych Świąt i Szczęśliwego Nowego Roku {cfg.get('year_upcoming', '2027')} "
         f"— Interaktywna Karta dla {cfg.get('recipient_company', 'Partnera')}"
     )
     msg["X-Unsent"] = "1"
+
+    live_link = f"{pages_base_url}?id={contact_id}&view=1" if contact_id else f"{pages_base_url}?view=1"
 
     lines_html = "<br/>".join(html.escape(line) for line in cfg.get("greeting_lines", []))
     rec_name_e = html.escape(cfg.get("recipient_name", ""))
@@ -931,13 +1196,22 @@ def export_email_package(
     tagline_e = html.escape(cfg.get("sender_tagline", ""))
 
     plain_text = (
-        f"Szanowny/Drogi {cfg.get('recipient_name', '')},\n\n"
+        f"{cfg.get('recipient_name', '')},\n\n"
         f"{cfg.get('greeting_title', '')}\n\n"
         + "\n".join(cfg.get("greeting_lines", []))
-        + "\n\nOtwórz naszą interaktywną kartę świąteczną (link GitHub Pages lub załącznik index.html).\n\n"
+        + f"\n\nOtwórz swoją spersonalizowaną, interaktywną kartę świąteczną online:\n{live_link}\n\n"
         f"Serdecznie pozdrawiamy,\n{cfg.get('sender_name', '')}"
     )
     msg.set_content(plain_text)
+
+    img_block = ""
+    if gif_path and gif_path.exists():
+        img_block = (
+            '<div style="text-align:center;margin:18px 0;">'
+            '<img src="cid:card_preview" alt="Interaktywna Karta Świąteczna" '
+            'style="max-width:100%;border-radius:12px;border:1px solid #f4cb6c;" />'
+            "</div>"
+        )
 
     html_body = f"""\
 <html>
@@ -952,12 +1226,12 @@ def export_email_package(
       <p style="line-height:1.6;color:#dbe7ff;margin:0 0 18px 0;">
         {lines_html}
       </p>
-      <div style="text-align:center;margin:18px 0;">
-        <img src="cid:card_preview" alt="Interaktywna Karta Świąteczna" style="max-width:100%;border-radius:12px;border:1px solid #f4cb6c;" />
+      {img_block}
+      <div style="text-align:center;margin:20px 0;">
+        <a href="{html.escape(live_link)}" style="display:inline-block;background:#f4cb6c;color:#1e2638;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;">
+          Otwórz Interaktywną Kartkę Świąteczną
+        </a>
       </div>
-      <p style="background:#172a4f;border-left:3px solid #f4cb6c;padding:12px 14px;border-radius:8px;font-size:14px;color:#ffe8a3;">
-        <strong>Otwórz interaktywną kartkę z grą i muzyką:</strong> wklej tu swój link z GitHub Pages lub uruchom załącznik <code>karta_swiateczna.html</code>.
-      </p>
       <p style="margin:18px 0 0 0;color:#ffe8a3;font-family:Georgia,serif;font-weight:bold;">
         — {sender_e}
       </p>
@@ -969,19 +1243,41 @@ def export_email_package(
 </html>
 """
     msg.add_alternative(html_body, subtype="html")
-    msg.get_payload()[1].add_related(
-        gif_path.read_bytes(),
-        maintype="image",
-        subtype="gif",
-        cid="card_preview",
-        filename=gif_path.name,
-    )
+    if gif_path and gif_path.exists():
+        msg.get_payload()[1].add_related(
+            gif_path.read_bytes(),
+            maintype="image",
+            subtype="gif",
+            cid="card_preview",
+            filename=gif_path.name,
+        )
     msg.add_attachment(
         index_path.read_bytes(),
         maintype="text",
         subtype="html",
         filename="karta_swiateczna.html",
     )
+    return msg
 
+
+def export_email_package(
+    cfg: Dict[str, Any],
+    render_frame_fn: Callable[[float, pygame.Surface], None],
+) -> Tuple[Path, Path, Path]:
+    """Aktualizuje index.html oraz generuje GIF i szkic .eml dla aktualnego odbiorcy."""
+    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    slug = _slugify(cfg.get("recipient_company", "kontrahent"))
+
+    index_path = sync_github_pages_index(cfg)
+    gif_path = EXPORTS_DIR / f"animacja_{slug}.gif"
+    eml_path = EXPORTS_DIR / f"wiadomosc_{slug}.eml"
+
+    export_animated_gif(render_frame_fn, gif_path)
+    msg = build_eml_message(
+        cfg,
+        index_path,
+        gif_path=gif_path,
+        to_email=cfg.get("recipient_email", ""),
+    )
     eml_path.write_bytes(bytes(msg))
     return index_path, gif_path, eml_path

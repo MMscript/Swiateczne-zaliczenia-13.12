@@ -27,6 +27,7 @@ from config import (
     save_config,
 )
 from export_bundle import export_email_package, sync_github_pages_index
+from csv_manager import apply_contact_to_cfg, load_contacts
 from particles import GlowCache, ParticleSystem
 from ui_components import (
     GlassButton,
@@ -64,6 +65,14 @@ class EnvelopeScene:
             accent=PALETTE["aurora_cyan"],
             font_size=14,
         )
+        self.btn_next_csv = GlassButton(
+            pygame.Rect(270, 22, 210, 40),
+            "Następny z bazy CSV >>",
+            accent=PALETTE["gold"],
+            font_size=14,
+        )
+        self.csv_contacts = load_contacts()
+        self.csv_idx = 0
         self.request_personalize = False
 
     def reset(self) -> None:
@@ -76,6 +85,21 @@ class EnvelopeScene:
             if self.btn_personalize.hit_test(event.pos) and not self.opening:
                 self.audio.play_sfx("ui_click")
                 self.request_personalize = True
+                return
+
+            if self.btn_next_csv.hit_test(event.pos) and not self.opening:
+                self.audio.play_sfx("ornament")
+                self.csv_contacts = load_contacts()
+                if self.csv_contacts:
+                    self.csv_idx = (self.csv_idx + 1) % len(self.csv_contacts)
+                    apply_contact_to_cfg(self.cfg, self.csv_contacts[self.csv_idx])
+                    save_config(self.cfg)
+                    sync_github_pages_index(self.cfg)
+                    self.particles.add_floating_text(
+                        (self.env_rect.centerx, self.env_rect.top - 18),
+                        f"CSV [{self.csv_contacts[self.csv_idx]['id']}]: {self.cfg['recipient_company']}",
+                        PALETTE["aurora_cyan"],
+                    )
                 return
 
             if not self.opening:
@@ -106,6 +130,7 @@ class EnvelopeScene:
     def update(self, dt: float, mouse_pos: Tuple[int, int]) -> None:
         self.time += dt
         self.btn_personalize.update(dt, mouse_pos)
+        self.btn_next_csv.update(dt, mouse_pos)
 
         dx = mouse_pos[0] - self.seal_center[0]
         dy = mouse_pos[1] - self.seal_center[1]
@@ -238,6 +263,7 @@ class EnvelopeScene:
             surface.blit(hint, hint.get_rect(center=(WIDTH // 2, env.bottom + 54)))
 
         self.btn_personalize.draw(surface, fonts)
+        self.btn_next_csv.draw(surface, fonts)
 
 
 # ---------------------------------------------------------------------------

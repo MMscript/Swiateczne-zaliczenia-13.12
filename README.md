@@ -1,67 +1,60 @@
 # Zimowa Symfonia Partnerstwa — Interaktywna Karta Świąteczna B2B
 
-Zaawansowany projekt multimedialny z dwoma współpracującymi trybami:
-1. **Desktopowe Studio w Pythonie (`pygame-ce` + `numpy`)** — pełna aplikacja z proceduralną syntezą dźwięku, cząsteczkami, edytorem danych i generatorem eksportów.
-2. **Wersja Webowa na GitHub Pages (`index.html`)** — samowystarczalna, 1-plikowa strona HTML5 + Canvas + Web Audio API, dzięki której kontrahent otwiera kartkę i gra w mini-grę od razu po kliknięciu linku z maila (na komputerze i telefonie, bez żadnej instalacji!).
+Zaawansowany projekt multimedialny łączący aplikację desktopową w Pythonie (`pygame-ce` + `numpy`), edytowalną bazę kontrahentów CSV oraz interaktywną wersję webową opublikowaną na **GitHub Pages**.
+
+**Podgląd na żywo (GitHub Pages):** https://mmscript.github.io/Swiateczne-zaliczenia-13.12/  
+**Spersonalizowany link dla wiersza nr 1 (`monika.francuz@warszawa.merito.pl`):** https://mmscript.github.io/Swiateczne-zaliczenia-13.12/?id=1&view=1
 
 ---
 
-## Jak opublikować na GitHub Pages i wysłać link kontrahentowi
+## Baza kontrahentów (`kontrahenci.csv`) i edycja personalna
 
-### Krok 1 — Wrzuć folder na swoje repozytorium GitHub
-```bash
-cd /Users/Mikolaj/Desktop/test/karta_swiateczna_b2b
-git init
-git add .
-git commit -m "Interaktywna karta swiateczna B2B"
-git branch -M main
-git remote add origin https://github.com/<TWOJ_LOGIN>/<NAZWA_REPO>.git
-git push -u origin main
-```
+W repozytorium znajduje się plik [`kontrahenci.csv`](kontrahenci.csv) z przykładowymi rekordami (pierwszy rekord: `monika.francuz@warszawa.merito.pl` oraz fikcyjni partnerzy B2B).
 
-### Krok 2 — Włącz GitHub Pages
-1. Wejdź na swoje repozytorium na GitHubie → **Settings** → **Pages**.
-2. W sekcji **Build and deployment** wybierz **Source: Deploy from a branch**.
-3. Wybierz branch **`main`** oraz folder **`/ (root)`** i kliknij **Save**.
-4. Po ok. minucie strona będzie aktywna pod adresem:
-   `https://<TWOJ_LOGIN>.github.io/<NAZWA_REPO>/`
+### 1. Edycja na żywo na stronie WWW (`index.html`)
+- Strona pobiera `kontrahenci.csv` bezpośrednio z repozytorium.
+- Kliknięcie przycisku **„Baza CSV i Personalizacja”** otwiera **edytowalną tabelę**:
+  - Edycja dowolnej komórki (`E-mail`, `Zwrot / Imię`, `Firma`, `Nagłówek`, `Życzenia`) aktualizuje kartkę i link w czasie rzeczywistym.
+  - Można dodawać i usuwać wiersze, wczytać inny plik `.csv` z dysku oraz pobrać zmodyfikowany `kontrahenci.csv`.
+  - Przycisk **„Kopiuj spersonalizowany link”** generuje unikalny URL dla wybranego kontrahenta, a **„Otwórz w poczcie (`mailto:`)”** otwiera gotową wiadomość zaadresowaną na jego e-mail.
 
-### Krok 3 — Wyślij spersonalizowany link mailem!
-1. Otwórz swoją stronę z GitHub Pages i kliknij w lewym górnym rogu **„Personalizuj i kopiuj link”**.
-2. Wpisz imię i firmę konkretnego kontrahenta oraz kliknij **„Zastosuj i kopiuj link”**.
-3. Otrzymasz gotowy link z parametrami (np. `?dla=Panie+Marku&firma=NovaTech&view=1`), który wklejasz do maila!
-   - Parametr `&view=1` ukrywa przyciski nadawcy, więc kontrahent widzi czystą, dedykowaną kartkę.
-4. Dodatkowo w aplikacji desktopowej przycisk **„Eksport na maila (GIF+EML)”** generuje animowany plik `.gif` do wklejenia bezpośrednio w treść maila oraz gotowy szkic `.eml`.
+### 2. Praca w Pythonie i masowy eksport paczek `.eml`
+- W aplikacji desktopowej (`main.py`) przycisk **„Następny z bazy CSV >>”** przełącza odbiorców bezpośrednio z `kontrahenci.csv`.
+- Skrypt [`batch_export.py`](batch_export.py) generuje spersonalizowane szkice wiadomości e-mail (`.eml`) z zaadresowanym polem `To:`, animacją GIF oraz indywidualnym linkiem `?id=<id>&view=1` dla każdego rekordu z CSV do folderu `eksporty/kampania_csv/`:
+  ```bash
+  /Library/Developer/CommandLineTools/usr/bin/python3 batch_export.py
+  ```
 
 ---
 
-## Struktura projektu
+## Struktura repozytorium
 
 ```text
-karta_swiateczna_b2b/
-├── index.html           # Gotowa strona WWW na GitHub Pages (HTML5 + Canvas + Web Audio)
-├── main.py              # Aplikacja desktopowa w Pythonie (Pygame + NumPy)
+├── index.html           # Interaktywna wersja webowa + edytor tabeli CSV (GitHub Pages)
+├── kontrahenci.csv      # Baza odbiorców (e-mail, firma, spersonalizowane życzenia)
+├── csv_manager.py       # Moduł odczytu/zapisu CSV w Pythonie
+├── batch_export.py      # Generator masowej kampanii .eml na podstawie kontrahenci.csv
+├── main.py              # Studio desktopowe w Pythonie (Pygame + NumPy)
 ├── config.py            # Konfiguracja, paleta barw, funkcje easingowe, FontManager
-├── config.json          # Domyślne dane odbiorcy, nadawcy, życzeń i kamieni milowych
+├── config.json          # Domyślna konfiguracja odbiorcy i kamieni milowych
 ├── audio_engine.py      # Proceduralna synteza dźwięku NumPy (celesta, pad, SFX)
 ├── particles.py         # Zorza polarna, śnieg 3D-paralaksa, poświaty HDR, fajerwerki
 ├── ui_components.py     # Karty glassmorphism, wizualizator audio, Choinka Sukcesów
 ├── scenes.py            # Akt I (Koperta), Akt II (Mini-gra), Akt III (Finał), Modal
-├── export_bundle.py     # Generator index.html, animowanego GIF i szkicu .eml
+├── export_bundle.py     # Generator index.html, animowanego GIF i szkiców .eml
 ├── uruchom.command      # Szybkie uruchomienie aplikacji desktopowej na macOS
-└── eksporty/            # Wygenerowane grafiki PNG, animacje GIF i szkice EML
+└── eksporty/            # Wygenerowane grafiki PNG, animacje GIF i kampania EML
 ```
 
 ---
 
-## Uruchomienie studia desktopowego (Python)
+## Uruchomienie aplikacji desktopowej
 
-```bash
-cd /Users/Mikolaj/Desktop/test/karta_swiateczna_b2b
-/Library/Developer/CommandLineTools/usr/bin/python3 main.py
-```
-Lub na innym komputerze:
 ```bash
 pip install -r requirements.txt
 python3 main.py
+```
+Na macOS (Command Line Tools):
+```bash
+/Library/Developer/CommandLineTools/usr/bin/python3 main.py
 ```

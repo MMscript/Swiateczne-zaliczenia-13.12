@@ -1,14 +1,15 @@
 {
-  "recipient_name": "Panie Marku",
-  "recipient_company": "NovaTech Solutions Sp. z o.o.",
+  "recipient_email": "monika.francuz@warszawa.merito.pl",
+  "recipient_name": "Pani Moniko",
+  "recipient_company": "Uniwersytet WSB Merito Warszawa",
   "sender_name": "Zespół Studio Kreatywnego Lumina",
   "sender_tagline": "Projektowanie Doświadczeń Cyfrowych & Multimedia",
   "year_ending": "2026",
   "year_upcoming": "2027",
   "greeting_title": "Wesołych Świąt i Inspirującego Nowego Roku!",
   "greeting_lines": [
-    "Dziękujemy za rok pełen zaufania, odważnych pomysłów",
-    "i projektów, które wspólnie zamieniliśmy w sukces.",
+    "Dziękujemy za inspirujące zajęcia i wsparcie merytoryczne,",
+    "które pozwoliły zamienić ten projekt w wyjątkowe doświadczenie.",
     "Niech nadchodzące Święta przyniosą spokój oraz radość,",
     "a Nowy Rok 2027 zaowocuje kolejnymi przełomowymi realizacjami!"
   ],
