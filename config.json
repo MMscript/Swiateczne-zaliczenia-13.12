@@ -1,0 +1,37 @@
+{
+  "recipient_name": "Panie Marku",
+  "recipient_company": "NovaTech Solutions Sp. z o.o.",
+  "sender_name": "Zespół Studio Kreatywnego Lumina",
+  "sender_tagline": "Projektowanie Doświadczeń Cyfrowych & Multimedia",
+  "year_ending": "2026",
+  "year_upcoming": "2027",
+  "greeting_title": "Wesołych Świąt i Inspirującego Nowego Roku!",
+  "greeting_lines": [
+    "Dziękujemy za rok pełen zaufania, odważnych pomysłów",
+    "i projektów, które wspólnie zamieniliśmy w sukces.",
+    "Niech nadchodzące Święta przyniosą spokój oraz radość,",
+    "a Nowy Rok 2027 zaowocuje kolejnymi przełomowymi realizacjami!"
+  ],
+  "milestones": [
+    {
+      "badge": "01 · ZAUFANIE",
+      "title": "Fundament Partnerskich Relacji",
+      "description": "12 miesięcy sprawnej komunikacji, wspólnych decyzji i wzajemnego wsparcia w kluczowych momentach."
+    },
+    {
+      "badge": "02 · KREATYWNOŚĆ",
+      "title": "Odważne Koncepcje Multimedialne",
+      "description": "Kampanie i rozwiązania, które wyróżniły markę na rynku i przyciągnęły uwagę odbiorców."
+    },
+    {
+      "badge": "03 · JAKOŚĆ",
+      "title": "Precyzja w Każdym Detalu",
+      "description": "Dopracowane wdrożenia realizowane terminowo, z dbałością o estetykę i technologię."
+    },
+    {
+      "badge": "04 · WIZJA 2027",
+      "title": "Nowe Horyzonty Współpracy",
+      "description": "Ambitne cele na nadchodzący rok — gotowi na kolejne wspólne projekty i sukcesy!"
+    }
+  ]
+}
